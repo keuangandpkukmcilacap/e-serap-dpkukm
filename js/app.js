@@ -125,6 +125,7 @@
     const data = await baca('auth.boot');
     sesi.user = data.user;
     sesi.menu = data.menu;
+    $('label-tahun').textContent = 'E-SERAP DPKUKM • TA ' + data.tahun;
     tampilkanApp();
     navigasi(location.hash.replace('#', '') || 'dashboard');
   }
@@ -173,7 +174,7 @@
       <section class="grid-atas">
         <div class="kartu kartu-total">
           <p class="eyebrow">Total Serapan</p>
-          <p class="muted">Tahun ${d.seri.length ? d.bulanIni.slice(0, 4) : ''} • DPKUKM Cilacap</p>
+          <p class="muted">Tahun ${d.tahun} • DPKUKM Cilacap</p>
           <p class="angka-besar">${persen(t.serapan)}</p>
           <p style="font-weight:800;margin:0">${rp(t.realisasi)} dari ${rp(t.pagu)}</p>
           <div style="margin-top:18px;border-top:2px solid var(--ink);padding-top:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
@@ -258,6 +259,9 @@
   }
 
   /* ---------- HALAMAN: VERSI PAGU ---------- */
+  function opsiPagu(list) {
+    return list.map(s => `<option value="${esc(s.id)}" ${s.id === pilihSubkegPagu ? 'selected' : ''}>${esc(s.nama)}</option>`).join('');
+  }
   let pilihSubkegPagu = '';
   async function halPagu(v) {
     const halaman = $('halaman');
@@ -270,8 +274,11 @@
     halaman.innerHTML = `
       <section class="kartu kartu-tabel" style="margin-bottom:20px">
         <div class="bar-tabel">
+          <label style="display:flex;flex-direction:column;gap:6px;flex:1 1 320px;font-weight:700">Cari subkegiatan
+            <input id="cari-pagu" class="cari" type="search" placeholder="Ketik nama subkegiatan, PPTK, atau DPA…" autocomplete="off">
+          </label>
           <label style="display:flex;flex-direction:column;gap:6px;flex:1 1 320px;font-weight:700">Subkegiatan
-            <select id="pilih-subkeg" class="cari">${daftar.map(s => `<option value="${esc(s.id)}" ${s.id === pilihSubkegPagu ? 'selected' : ''}>${esc(s.nama)}</option>`).join('')}</select>
+            <select id="pilih-subkeg" class="cari">${opsiPagu(daftar)}</select>
           </label>
         </div>
         <div id="isi-pagu"><p class="kosong">Memuat versi pagu…</p></div>
@@ -280,6 +287,7 @@
       <section class="kartu kartu-tabel">
         <div class="bar-tabel"><div><p class="eyebrow">Tambah versi</p><p class="muted" style="margin:4px 0 0">Versi lama tidak ditimpa. Pagu pergeseran tidak boleh di bawah realisasi.</p></div></div>
         <form id="form-pagu" class="form-pagu" novalidate>
+          <label class="field"><span>Rekening</span><select name="kode_rekening" id="pilih-rek"></select></label>
           <label class="field"><span>Versi</span>
             <select name="versi"><option>Murni</option><option>Pergeseran I</option><option>Pergeseran II</option><option>Perubahan</option></select></label>
           <label class="field"><span>Nilai pagu (Rp)</span><input name="nilai" type="number" min="0" step="1" required></label>
@@ -291,20 +299,41 @@
 
     const muatPagu = async () => {
       const id = $('pilih-subkeg').value;
+      if (!id) return;
       pilihSubkegPagu = id;
       const d = await baca('pagu.list', { id_subkeg: id });
       if (v !== versiHalaman) return;
+      const rek = d.perRekening || [];
+      const pilRek = $('pilih-rek');
+      if (pilRek) pilRek.innerHTML = rek.length
+        ? rek.map(r => `<option value="${esc(r.kode_rekening)}">${esc(r.kode_rekening)} · ${esc(r.uraian)}</option>`).join('')
+        : '<option value="">Belum ada rekening</option>';
       $('isi-pagu').innerHTML = `
         <div style="padding:16px 20px;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap">
-          <span class="muted">Pagu efektif</span><span class="kpi-angka" style="margin:0">${rp(d.efektif)}</span>
+          <span class="muted">Pagu efektif subkegiatan</span><span class="kpi-angka" style="margin:0">${rp(d.efektif)}</span>
         </div>
-        ${d.riwayat.length ? `<table><thead><tr><th>Versi</th><th>Berlaku</th><th class="angka">Nilai</th><th>Catatan</th></tr></thead><tbody>
-          ${d.riwayat.map(r => `<tr class="${r.status_aktif === 'YA' ? '' : ''}">
-            <td><strong>${esc(r.versi)}</strong></td><td>${esc(r.tanggal_berlaku)}</td>
-            <td class="angka">${rp(r.nilai)}</td><td>${esc(r.catatan)}</td></tr>`).join('')}
-        </tbody></table>` : '<p class="kosong">Belum ada versi pagu untuk subkegiatan ini.</p>'}`;
+        ${rek.length ? `<table><thead><tr><th>Rekening</th><th class="angka">Pagu</th><th class="angka">Realisasi</th><th class="angka">Diproses</th><th class="angka">Sisa</th></tr></thead><tbody>
+          ${rek.map(r => `<tr><td><div class="nama-subkeg">${esc(r.kode_rekening)}</div><div class="kode-kecil">${esc(r.uraian)}</div></td>
+            <td class="angka">${rp(r.pagu)}</td><td class="angka">${rp(r.realisasi)}</td><td class="angka">${rp(r.proses)}</td><td class="angka">${rp(r.sisa)}</td></tr>`).join('')}
+        </tbody></table>` : '<p class="kosong">Belum ada rekening untuk subkegiatan ini. Isi tab MASTER_REKENING terlebih dulu.</p>'}
+        <p class="eyebrow" style="padding:16px 20px 0;margin:0">Riwayat versi</p>
+        ${d.riwayat.length ? `<table><thead><tr><th>Rekening</th><th>Versi</th><th>Berlaku</th><th class="angka">Nilai</th><th>Catatan</th></tr></thead><tbody>
+          ${d.riwayat.map(r => `<tr><td>${esc(r.kode_rekening)}</td><td><strong>${esc(r.versi)}</strong></td><td>${esc(r.tanggal_berlaku)}</td><td class="angka">${rp(r.nilai)}</td><td>${esc(r.catatan)}</td></tr>`).join('')}
+        </tbody></table>` : '<p class="kosong">Belum ada versi pagu.</p>'}`;
     };
     $('pilih-subkeg').addEventListener('change', muatPagu);
+    $('cari-pagu').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      const hasil = daftar.filter(s => !q || (s.nama + ' ' + s.pptk + ' ' + s.nomor_dpa).toLowerCase().includes(q));
+      if (!hasil.length) {
+        $('pilih-subkeg').innerHTML = '<option value="">Tidak ditemukan</option>';
+        $('isi-pagu').innerHTML = '<p class="kosong">Tidak ada subkegiatan yang cocok.</p>';
+        return;
+      }
+      if (!hasil.find(s => s.id === pilihSubkegPagu)) pilihSubkegPagu = hasil[0].id;
+      $('pilih-subkeg').innerHTML = opsiPagu(hasil);
+      muatPagu();
+    });
     await muatPagu();
 
     const form = $('form-pagu');
